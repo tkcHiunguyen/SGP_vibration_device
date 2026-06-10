@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="vi">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ESP8266 ADXL345 Monitor</title>
+  <style id="inlineCssSlot">
+    /*__INLINE_CSS__*/
+  </style>
+  <script>
+    (() => {
+      const slot = document.getElementById("inlineCssSlot");
+      if (!slot || !slot.textContent.includes("__INLINE_CSS__")) {
+        return;
+      }
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = "./style.css";
+      document.head.appendChild(link);
+    })();
+  </script>
+  <script id="inlineVendorJsSlot">
+    /*__INLINE_VENDOR_JS__*/
+  </script>
+  <script>
+    (() => {
+      const slot = document.getElementById("inlineVendorJsSlot");
+      if (!slot || !slot.textContent.includes("__INLINE_VENDOR_JS__")) {
+        return;
+      }
+      const libs = ["./vendor/alpinejs.min.js"];
+      libs.forEach((src) => {
+        const vendor = document.createElement("script");
+        vendor.src = src;
+        document.head.appendChild(vendor);
+      });
+    })();
+  </script>
+</head>
+
+<body>
+  <div class="shell">
+    <header class="hero topbar">
+      <div>
+        <p class="eyebrow" id="deviceEyebrow">ESP8266 / ADXL345</p>
+        <h1>Vibration Monitor</h1>
+      </div>
+      <div class="live-pill" aria-live="polite">
+        <span class="live-dot" id="liveDot"></span>
+        <span id="liveText" x-text="$store.dashboard ? $store.dashboard.liveText : 'Đang đồng bộ'">Đang đồng bộ</span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <div class="top-grid">
+        <section class="panel ops-panel">
+          <div class="panel-head">
+            <h2>Operations</h2>
+            <div class="action-row">
+              <strong id="sensorBadge" class="badge bad">Offline</strong>
+              <button class="ghost" id="calibBtn" type="button">Offset</button>
+              <button class="ghost data-packages-btn" id="dataPackagesBtn" type="button" aria-haspopup="dialog" aria-controls="dataPackagesModal">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                  <path d="M4 7.5 12 12l8-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Data packages</span>
+              </button>
+            </div>
+          </div>
+          <div class="mini-grid ops-grid compact-values">
+            <div><span>Temperature</span><strong id="tempState">No data</strong></div>
+            <div><span>Sample rate</span><strong id="sampleRate">-</strong></div>
+            <div><span>Samples</span><strong id="sampleCount">-</strong></div>
+            <div><span>RMS X</span><strong id="accelXNow">-</strong></div>
+            <div><span>RMS Y</span><strong id="accelYNow">-</strong></div>
+            <div><span>RMS Z</span><strong id="accelZNow">-</strong></div>
+          </div>
+          <div class="status-line" id="captureStatus" aria-live="polite">Thiết bị sẽ tự offset khi khởi động.</div>
+          <section class="config-block config-block-ota ops-ota-block">
+            <div class="panel-head">
+              <h2>Firmware OTA</h2>
+            </div>
+            <form id="otaForm" class="ota-form">
+              <input id="otaFirmwareFile" name="firmware" type="file" accept=".bin,application/octet-stream" required />
+              <div class="ota-actions">
+                <button id="otaUploadBtn" type="submit">Upload firmware</button>
+                <div class="ota-bytes-inline compact-values">
+                  <span>Bytes</span><strong id="otaBytesText">0 B / -</strong>
+                </div>
+              </div>
+            </form>
+            <div class="meter ota-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="OTA upload progress">
+              <div class="meter-fill ota-progress-fill" id="otaProgressFill"></div>
+            </div>
+            <div class="status-line" id="otaStatus" aria-live="polite">Chọn file firmware `.bin`, sau đó upload OTA.</div>
+          </section>
+        </section>
+
+        <section class="panel panel-system">
+          <div class="panel-head">
+            <h2>System</h2>
+          </div>
+          <div class="facts">
+            <div class="fact"><span>Uptime</span><strong id="uptime">-</strong></div>
+            <div class="fact"><span>Mode</span><strong id="mode">-</strong></div>
+            <div class="fact"><span>STA</span><strong id="staBadge" class="badge bad">Disconnected</strong></div>
+            <div class="fact"><span>STA IP</span><strong class="mono" id="staip">-</strong></div>
+            <div class="fact">
+              <span>STA RSSI</span>
+              <strong class="rssi-value">
+                <span id="wifiSignalBars" class="wifi-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false">
+                    <path class="wifi-part" data-level="4" d="M2.4 8.6a14.5 14.5 0 0 1 19.2 0" />
+                    <path class="wifi-part" data-level="3" d="M5.7 11.8a9.7 9.7 0 0 1 12.6 0" />
+                    <path class="wifi-part" data-level="2" d="M9 15a4.8 4.8 0 0 1 6 0" />
+                    <circle class="wifi-part" data-level="1" cx="12" cy="18.2" r="1.6" />
+                  </svg>
+                </span>
+                <span id="staRssi">-</span>
+              </strong>
+            </div>
+            <div class="fact"><span>Signal quality</span><strong id="staSignalQuality">-</strong></div>
+            <div class="fact"><span>Target SSID</span><strong id="targetSsid">-</strong></div>
+            <div class="fact"><span>AP IP</span><strong class="mono" id="apip">-</strong></div>
+            <div class="fact"><span>Version</span><strong id="versionSystem">-</strong></div>
+            <div class="fact"><span>UUID</span><strong class="mono truncate" id="uuid">-</strong></div>
+          </div>
+          <div class="system-config">
+            <div class="config-panels">
+              <section class="config-block config-block-sta">
+                <div class="panel-head">
+                  <h2>STA Wi-Fi Config</h2>
+                </div>
+                <form id="staForm" class="sta-form sta-form-inline">
+                  <input id="ssid" name="ssid" type="text" placeholder="STA SSID" required />
+                  <input id="password" name="password" type="password" placeholder="STA Password" />
+                  <button type="submit">Lưu STA và reconnect</button>
+                </form>
+                <div class="status-line" id="saveStatus" aria-live="polite"></div>
+              </section>
+              <section class="config-block config-block-socket">
+                <div class="panel-head">
+                  <h2>Socket.IO Config</h2>
+                </div>
+                <form id="socketForm" class="sta-form socket-form-inline">
+                  <input id="socketServerIp" name="serverIp" type="text" value="192.168.225.47" placeholder="Socket IP (vd: 192.168.225.27)" />
+                  <input id="socketServerPort" name="serverPort" type="text" inputmode="numeric" value="8080" placeholder="Port (vd: 8080)" />
+                  <button type="submit">Lưu Socket Server</button>
+                </form>
+                <div class="status-line" id="socketStatus" aria-live="polite"></div>
+              </section>
+            </div>
+          </div>
+        </section>
+        <section class="panel panel-memory">
+          <div class="panel-head">
+            <h2>Memory</h2>
+          </div>
+          <div class="stack">
+            <div class="meter-card">
+              <div class="meter-head"><span>Heap usage</span><strong id="heapUsedPct">-</strong></div>
+              <div class="meter">
+                <div class="meter-fill" id="heapUsedFill"></div>
+              </div>
+              <div class="mini-grid">
+                <div><span>Used</span><strong id="heapUsed">-</strong></div>
+                <div><span>Free</span><strong id="freeHeap">-</strong></div>
+                <div><span>Total</span><strong id="heapTotal">-</strong></div>
+                <div><span>Largest block</span><strong id="largestHeapBlock">-</strong></div>
+              </div>
+            </div>
+            <div class="meter-card">
+              <div class="meter-head"><span>Flash usage</span><strong id="flashUsedPct">-</strong></div>
+              <div class="meter">
+                <div class="meter-fill warm" id="flashUsedFill"></div>
+              </div>
+              <div class="mini-grid">
+                <div><span>Used</span><strong id="flashUsed">-</strong></div>
+                <div><span>Free</span><strong id="flashFree">-</strong></div>
+                <div><span>Total</span><strong id="flashTotal">-</strong></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel panel-temp">
+          <div class="panel-head">
+            <h2>Temperature Realtime</h2>
+            <div class="legend">
+              <span><i class="swatch t"></i>DS18B20</span>
+            </div>
+          </div>
+          <div class="chart-meta">
+            <span id="tempRange">Window: -</span>
+            <span id="tempStats">Current: - | Min: - | Max: -</span>
+          </div>
+          <canvas id="tempChart" width="1080" height="280"></canvas>
+        </section>
+      </div>
+
+      <section class="panel panel-wide" id="accelPanel">
+        <div class="panel-head">
+          <h2>Acceleration RMS</h2>
+          <div class="trend-head-tools">
+            <div class="legend">
+              <span><i class="swatch x"></i>X axis</span>
+              <span><i class="swatch y"></i>Y axis</span>
+              <span><i class="swatch z"></i>Z axis</span>
+            </div>
+          </div>
+        </div>
+        <div class="chart-meta">
+          <span id="waveRange">Capture time: -</span>
+          <span id="waveStats">RMS: X - | Y - | Z -</span>
+        </div>
+        <canvas id="accelChart" width="1080" height="240"></canvas>
+      </section>
+
+      <section class="panel panel-wide" id="velocityPanel">
+        <div class="panel-head">
+          <h2>Velocity RMS</h2>
+          <div class="legend">
+            <span><i class="swatch x"></i>Radial-H</span>
+            <span><i class="swatch y"></i>Axial-A</span>
+            <span><i class="swatch z"></i>Radial-V</span>
+          </div>
+        </div>
+        <div class="chart-meta">
+          <span id="velocityRange">Capture time: -</span>
+          <span id="velocityStats">VRMS: X - | Y - | Z -</span>
+        </div>
+        <canvas id="velocityChart" width="1080" height="220"></canvas>
+      </section>
+
+      <section class="panel panel-wide" id="displacementPanel">
+        <div class="panel-head">
+          <h2>Biên độ chuyển động</h2>
+          <div class="legend">
+            <span><i class="swatch x"></i>Radial-H</span>
+            <span><i class="swatch y"></i>Axial-A</span>
+            <span><i class="swatch z"></i>Radial-V</span>
+          </div>
+        </div>
+        <div class="chart-meta">
+          <span id="displacementRange">Capture time: -</span>
+          <span id="displacementStats">DRMS: X - | Y - | Z -</span>
+        </div>
+        <canvas id="displacementChart" width="1080" height="220"></canvas>
+      </section>
+
+      <section class="panel panel-wide" id="fftPanel">
+        <div class="panel-head">
+          <h2>RMS Spectrum</h2>
+          <div class="legend">
+            <span><i class="swatch x"></i>Radial-H</span>
+            <span><i class="swatch y"></i>Axial-A</span>
+            <span><i class="swatch z"></i>Radial-V</span>
+          </div>
+        </div>
+        <div class="fft-grid">
+          <div class="fft-card">
+            <div class="chart-meta">
+              <span class="fft-axis-tag fft-axis-tag-x">Radial-H</span>
+              <span class="fft-peak-readout">Energy <strong id="fftXPeak">-</strong></span>
+            </div>
+            <canvas id="fftXChart" width="340" height="220"></canvas>
+          </div>
+          <div class="fft-card">
+            <div class="chart-meta">
+              <span class="fft-axis-tag fft-axis-tag-y">Axial-A</span>
+              <span class="fft-peak-readout">Energy <strong id="fftYPeak">-</strong></span>
+            </div>
+            <canvas id="fftYChart" width="340" height="220"></canvas>
+          </div>
+          <div class="fft-card">
+            <div class="chart-meta">
+              <span class="fft-axis-tag fft-axis-tag-z">Radial-V</span>
+              <span class="fft-peak-readout">Energy <strong id="fftZPeak">-</strong></span>
+            </div>
+            <canvas id="fftZChart" width="340" height="220"></canvas>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <div class="modal-overlay hidden" id="dataPackagesModal" role="dialog" aria-modal="true" aria-labelledby="dataPackagesTitle">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-head">
+        <h2 id="dataPackagesTitle">Data packages setup</h2>
+        <button class="modal-close" id="dataPackagesCloseBtn" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <form id="dataPackagesForm" class="stack">
+          <div class="package-grid">
+            <section class="package-card package-card-telemetry">
+              <div class="package-config">
+                <div class="package-head">
+                  <h3>Telemetry package</h3>
+                  <label class="toggle-control">
+                    <input type="checkbox" id="pkgTelemetryEnabled" checked />
+                    <span class="toggle-ui" aria-hidden="true"></span>
+                    <span class="toggle-text">Enable</span>
+                  </label>
+                </div>
+                <div class="interval-inline">
+                  <label for="pkgTelemetryIntervalSec">Send interval</label>
+                  <div class="interval-control">
+                    <input id="pkgTelemetryIntervalSec" type="number" min="10" max="3600" step="1" value="10" required />
+                    <span class="interval-unit">s</span>
+                  </div>
+                </div>
+                <div class="checkbox-grid">
+                  <label><input type="checkbox" checked disabled aria-disabled="true" /> deviceId (required)</label>
+                  <label><input type="checkbox" checked disabled aria-disabled="true" /> uuid (required)</label>
+                  <label><input type="checkbox" checked disabled aria-disabled="true" /> telemetryUuid (required)</label>
+                  <label><input type="checkbox" checked disabled aria-disabled="true" /> available (required)</label>
+                  <label><input type="checkbox" checked disabled aria-disabled="true" /> sample_count (required)</label>
+                  <label><input type="checkbox" checked disabled aria-disabled="true" /> sample_rate_hz (required)</label>
+                  <label><input type="checkbox" checked disabled aria-disabled="true" /> lsb_per_g (required)</label>
+                  <label><input type="checkbox" id="pkgVibration" checked /> vibration</label>
+                  <label><input type="checkbox" id="pkgTemperature" checked /> temperature</label>
+                  <label><input type="checkbox" id="pkgAx" checked /> ax</label>
+                  <label><input type="checkbox" id="pkgAy" checked /> ay</label>
+                  <label><input type="checkbox" id="pkgAz" checked /> az</label>
+                  <label><input type="checkbox" id="pkgSignal" checked /> signal</label>
+                </div>
+              </div>
+              <div class="package-example">
+                <div class="example-head">
+                  <strong>device:telemetry</strong>
+                </div>
+                <pre id="telemetryExampleJson" class="example-json"></pre>
+              </div>
+            </section>
+
+            <section class="package-card package-card-heartbeat">
+              <div class="package-config">
+                <div class="package-head">
+                  <h3>Heartbeat package</h3>
+                  <label class="toggle-control">
+                    <input type="checkbox" id="pkgConnectionEnabled" checked />
+                    <span class="toggle-ui" aria-hidden="true"></span>
+                    <span class="toggle-text">Enable</span>
+                  </label>
+                </div>
+                <div class="interval-inline">
+                  <label for="pkgConnectionIntervalSec">Send interval</label>
+                  <div class="interval-control">
+                    <input id="pkgConnectionIntervalSec" type="number" min="10" max="3600" step="1" value="30" required />
+                    <span class="interval-unit">s</span>
+                  </div>
+                </div>
+              </div>
+              <div class="package-example">
+                <div class="example-head">
+                  <strong>device:heartbeat</strong>
+                </div>
+                <pre id="connectionExampleJson" class="example-json"></pre>
+              </div>
+            </section>
+
+            <section class="package-card package-card-spectrum">
+              <div class="package-config">
+                <div class="package-head">
+                  <h3>Spectrum packages</h3>
+                </div>
+                <p class="status-line">Linked to Telemetry cycle (no separate timer).</p>
+                <div class="checkbox-grid">
+                  <label class="spectrum-item">
+                    <input type="checkbox" id="pkgSpectrumX" checked />
+                    <span class="spectrum-label">
+                      <span class="spectrum-axis-name axis-x"><i class="swatch x"></i>x_spectrum</span>
+                      <small>device:telemetry:xspectrum</small>
+                    </span>
+                  </label>
+                  <label class="spectrum-item">
+                    <input type="checkbox" id="pkgSpectrumY" checked />
+                    <span class="spectrum-label">
+                      <span class="spectrum-axis-name axis-y"><i class="swatch y"></i>y_spectrum</span>
+                      <small>device:telemetry:yspectrum</small>
+                    </span>
+                  </label>
+                  <label class="spectrum-item">
+                    <input type="checkbox" id="pkgSpectrumZ" checked />
+                    <span class="spectrum-label">
+                      <span class="spectrum-axis-name axis-z"><i class="swatch z"></i>z_spectrum</span>
+                      <small>device:telemetry:zspectrum</small>
+                    </span>
+                  </label>
+                </div>
+              </div>
+              <div class="package-example">
+                <div class="example-head">
+                  <strong>device:telemetry:*spectrum</strong>
+                </div>
+                <pre id="spectrumExampleJson" class="example-json"></pre>
+              </div>
+            </section>
+
+            <section class="package-card package-card-metadata">
+              <div class="package-config">
+                <div class="package-head">
+                  <h3>Metadata package</h3>
+                  <label class="toggle-control">
+                    <input type="checkbox" id="pkgMetadataEnabled" checked />
+                    <span class="toggle-ui" aria-hidden="true"></span>
+                    <span class="toggle-text">Enable</span>
+                  </label>
+                </div>
+                <div class="interval-inline">
+                  <label for="pkgMetadataIntervalSec">Send interval</label>
+                  <div class="interval-control">
+                    <input id="pkgMetadataIntervalSec" type="number" min="10" max="3600" step="1" value="60" required />
+                    <span class="interval-unit">s</span>
+                  </div>
+                </div>
+                <div class="checkbox-grid">
+                  <label><input type="checkbox" id="pkgMetaFirmware" checked /> version_firmware</label>
+                  <label><input type="checkbox" id="pkgMetaSensor" checked /> sensorVersion</label>
+                  <label><input type="checkbox" id="pkgMetaSite" checked /> site</label>
+                  <label><input type="checkbox" id="pkgMetaZone" checked /> zone</label>
+                  <label><input type="checkbox" id="pkgMetaUuid" checked /> uuid</label>
+                  <label><input type="checkbox" id="pkgMetaDeviceId" checked /> deviceId</label>
+                </div>
+                <div class="metadata-value-grid">
+                  <label for="pkgMetaSensorValue">
+                    <span>sensorVersion value</span>
+                    <input id="pkgMetaSensorValue" type="text" maxlength="63" placeholder="1.1.0" />
+                  </label>
+                  <label for="pkgMetaSiteValue">
+                    <span>site value</span>
+                    <input id="pkgMetaSiteValue" type="text" maxlength="63" placeholder="s9-site-1774410483072" />
+                  </label>
+                  <label for="pkgMetaZoneValue">
+                    <span>zone value</span>
+                    <input id="pkgMetaZoneValue" type="text" maxlength="63" placeholder="rollout" />
+                  </label>
+                </div>
+              </div>
+              <div class="package-example">
+                <div class="example-head">
+                  <strong>device:metadata</strong>
+                </div>
+                <pre id="metadataExampleJson" class="example-json"></pre>
+              </div>
+            </section>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="ghost" id="dataPackagesCancelBtn">Cancel</button>
+            <button type="submit">Save packages</button>
+          </div>
+        </form>
+        <div class="status-line" id="dataPackagesStatus" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <script id="inlineJsSlot">
+    /*__INLINE_JS__*/
+  </script>
+  <script>
+    (() => {
+      const slot = document.getElementById("inlineJsSlot");
+      if (!slot || !slot.textContent.includes("__INLINE_JS__")) {
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = "./app.js";
+      script.defer = true;
+      document.body.appendChild(script);
+    })();
+  </script>
+</body>
+
+</html>
