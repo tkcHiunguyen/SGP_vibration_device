@@ -15,6 +15,7 @@ output/
 compile_commands.json
 .cache/
 .codegraph/
+graphify-out/
 .understand-anything/
 .playwright-cli/
 .codex/
